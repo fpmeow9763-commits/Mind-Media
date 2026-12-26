@@ -14,6 +14,7 @@ FALLBACK_MODELS = [
     "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
 ]
 
 def _get_model_chain(primary_model: str) -> list[str]:

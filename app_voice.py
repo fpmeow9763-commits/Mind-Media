@@ -283,3 +283,59 @@ if prompt:
                 client = cached_client(API_KEY)
 
                 reply = next(
+                    stream_reply(
+                        client,
+                        MODEL,
+                        st.session_state.messages[:-1],
+                        prompt
+                    ),
+                    "Sorry, I could not generate an answer."
+                )
+
+            st.markdown(reply)
+
+            # Generate speech for BOTH text and voice questions
+            audio_response = None
+
+            if st.session_state.voice_enabled:
+
+                try:
+
+                    with st.spinner("🔊 Generating spoken response..."):
+
+                        audio_response = speak(reply)
+
+                    st.audio(
+                        audio_response,
+                        format="audio/mp3"
+                    )
+
+                except Exception as error:
+
+                    st.warning(
+                        f"Voice generation failed: {error}"
+                    )
+
+            # Save answer and audio for replay
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": reply,
+                "audio": audio_response
+            })
+
+        except Exception as error:
+
+            st.error(
+                f"MediaMind encountered an error: {error}"
+            )
+
+
+# --------------------------------------------------
+# Footer
+# --------------------------------------------------
+
+st.divider()
+
+st.caption(
+    "MediaMind | Text Chat + Voice Input + Spoken AI Responses"
+)

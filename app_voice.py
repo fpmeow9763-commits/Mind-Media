@@ -1,4 +1,3 @@
-
 """MediaMind multi-agent chat and voice assistant."""
 
 import io
@@ -8,8 +7,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from gtts import gTTS
 
-from llm import get_client, transcribe
-from agents.supervisor import SupervisorAgent
+from llm import get_client, stream_reply, transcribe
 
 
 # --------------------------------------------------
@@ -19,7 +17,7 @@ from agents.supervisor import SupervisorAgent
 load_dotenv(override=True)
 
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 REGION = os.getenv("TMDB_REGION", "IN").strip()
 
 st.set_page_config(
@@ -284,78 +282,4 @@ if prompt:
 
                 client = cached_client(API_KEY)
 
-                supervisor = SupervisorAgent(
-                    model=MODEL,
-                    client=client
-                )
-
-                result = supervisor.run(
-                    prompt,
-                    history=st.session_state.messages[:-1]
-                )
-
-            reply = result.get(
-                "answer",
-                "Sorry, I could not generate an answer."
-            )
-
-            st.markdown(reply)
-
-            # Agent activity
-            with st.expander("🔍 View agent activity"):
-
-                trace = result.get("agent_trace", {})
-
-                if trace:
-
-                    for name, status in trace.items():
-                        st.write(f"**{name}:** {status}")
-
-                else:
-                    st.write("No agent activity available.")
-
-            # Generate speech for BOTH text and voice questions
-            audio_response = None
-
-            if st.session_state.voice_enabled:
-
-                try:
-
-                    with st.spinner("🔊 Generating spoken response..."):
-
-                        audio_response = speak(reply)
-
-                    st.audio(
-                        audio_response,
-                        format="audio/mp3"
-                    )
-
-                except Exception as error:
-
-                    st.warning(
-                        f"Voice generation failed: {error}"
-                    )
-
-            # Save answer and audio for replay
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": reply,
-                "audio": audio_response
-            })
-
-        except Exception as error:
-
-            st.error(
-                f"MediaMind encountered an error: {error}"
-            )
-
-
-# --------------------------------------------------
-# Footer
-# --------------------------------------------------
-
-st.divider()
-
-st.caption(
-    "MediaMind | Text Chat + Voice Input + Spoken AI Responses"
-)
+                reply = next(

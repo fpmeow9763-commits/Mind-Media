@@ -75,16 +75,16 @@ def speak(text):
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if "last_audio" not in st.session_state:
-    st.session_state.last_audio = None
-
 if "voice_enabled" not in st.session_state:
     st.session_state.voice_enabled = True
+
+if "audio_key" not in st.session_state:
+    st.session_state.audio_key = 0
 
 
 def clear_chat():
     st.session_state.messages = []
-    st.session_state.last_audio = None
+    st.session_state.audio_key += 1
 
 
 # --------------------------------------------------
@@ -194,11 +194,12 @@ text_prompt = st.chat_input(
     "Type your question here..."
 )
 
-# Voice input
+# Voice input (dynamic key lets it reset automatically after each question)
 st.subheader("🎙️ Speak to MediaMind")
 
 recording = st.audio_input(
-    "Click to record your question"
+    "Click to record your question",
+    key=f"audio_input_{st.session_state.audio_key}"
 )
 
 
@@ -218,44 +219,37 @@ if text_prompt:
 elif recording is not None:
 
     audio_bytes = recording.getvalue()
-    audio_hash = hash(audio_bytes)
 
-    if audio_hash != st.session_state.last_audio:
+    try:
 
-        try:
+        with st.spinner("🎧 Understanding your voice..."):
 
-            with st.spinner("🎧 Understanding your voice..."):
+            client = cached_client(API_KEY)
 
-                client = cached_client(API_KEY)
-
-                prompt = transcribe(
-                    client,
-                    MODEL,
-                    audio_bytes
-                )
-
-            if prompt and prompt.strip():
-
-                prompt = prompt.strip()
-                input_method = "voice"
-
-                st.session_state.last_audio = audio_hash
-
-                st.success(
-                    f"Recognized: {prompt}"
-                )
-
-            else:
-
-                st.warning(
-                    "No speech detected. Please record again."
-                )
-
-        except Exception as error:
-
-            st.error(
-                f"Voice transcription failed: {error}"
+            prompt = transcribe(
+                client,
+                MODEL,
+                audio_bytes
             )
+
+        if prompt and prompt.strip():
+
+            prompt = prompt.strip()
+            input_method = "voice"
+
+        else:
+
+            st.warning(
+                "No speech detected. Please record again."
+            )
+            st.session_state.audio_key += 1
+            st.rerun()
+
+    except Exception as error:
+
+        st.error(
+            f"Voice transcription failed: {error}"
+        )
 
 
 # --------------------------------------------------
@@ -322,6 +316,11 @@ if prompt:
                 "content": reply,
                 "audio": audio_response
             })
+
+            # Reset the microphone widget so it's ready for the next recording
+            if input_method == "voice":
+                st.session_state.audio_key += 1
+                st.rerun()
 
         except Exception as error:
 

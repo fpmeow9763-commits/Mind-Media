@@ -9,7 +9,7 @@ from agents.supervisor import SupervisorAgent
 
 load_dotenv()
 
-# Fallback chain: tries your requested model first, then lighter models
+# Active fallback chain (gemini-2.5-flash removed)
 FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
@@ -35,19 +35,23 @@ def get_client(api_key=None):
     return genai.Client(api_key=api_key or os.getenv("GEMINI_API_KEY"))
 
 def stream_reply(client, model, history, prompt):
-    """Yield a completed multi-agent answer with 503 retry and model fallback."""
+    """Yield a completed multi-agent answer with 503/429 retry and model fallback."""
+    # Keep only the last 6 messages to stay under the 250k TPM Free Tier limit
+    recent_history = history[-6:] if history else []
+
     last_error = None
     for candidate_model in _get_model_chain(model):
         for attempt in range(3):
             try:
                 supervisor = SupervisorAgent(model=candidate_model, client=client)
-                result = supervisor.run(prompt, history=history)
+                result = supervisor.run(prompt, history=recent_history)
                 yield result["answer"]
                 return
             except Exception as e:
                 if _is_retryable_error(e):
                     last_error = e
-                    wait_time = (2 ** attempt) + random.uniform(0, 1)
+                    msg = str(e).upper()
+                    wait_time = 12 if ("429" in msg or "RESOURCE_EXHAUSTED" in msg) else (2 ** attempt) + random.uniform(0, 1)
                     time.sleep(wait_time)
                 else:
                     raise e
@@ -56,7 +60,7 @@ def stream_reply(client, model, history, prompt):
     )
 
 def transcribe(client, model, audio: bytes):
-    """Transcribe audio with 503 retry and model fallback."""
+    """Transcribe audio with 503/429 retry and model fallback."""
     last_error = None
     for candidate_model in _get_model_chain(model):
         for attempt in range(3):
@@ -72,7 +76,8 @@ def transcribe(client, model, audio: bytes):
             except Exception as e:
                 if _is_retryable_error(e):
                     last_error = e
-                    wait_time = (2 ** attempt) + random.uniform(0, 1)
+                    msg = str(e).upper()
+                    wait_time = 12 if ("429" in msg or "RESOURCE_EXHAUSTED" in msg) else (2 ** attempt) + random.uniform(0, 1)
                     time.sleep(wait_time)
                 else:
                     raise e
